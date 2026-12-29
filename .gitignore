@@ -1,2 +1,5 @@
 /CSE422 Project Guideline.pdf
 /Report Guidline.pdf
+/output/
+__pycache__/
+*.pyc
