@@ -1,0 +1,175 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{cite}
+
+\begin{document}
+
+\title{Predicting Student Anxiety Severity from Demographic and Psychological Survey Features}
+
+\author{\IEEEauthorblockN{Student Name 1, Student Name 2}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+BRAC University, Dhaka, Bangladesh\\
+Email: student1@g.bracu.ac.bd, student2@g.bracu.ac.bd}}
+
+\maketitle
+
+\begin{abstract}
+Mental-health difficulties such as anxiety, stress and depression are common among
+university students but are rarely quantified systematically. This project builds
+and compares machine-learning classifiers that predict a student's anxiety
+severity level from survey data. Using 1{,}977 students' responses to the GAD-7,
+PSS-10 and PHQ-9 questionnaires together with demographic attributes, the
+four-level \emph{Anxiety Label} is treated as the target while the demographic
+features and the stress and depression totals serve as predictors. The data are
+cleaned, encoded and standardised, then divided into stratified training and test
+sets. A neural network (multi-layer perceptron) is trained alongside a decision
+tree, categorical Naive Bayes and logistic regression, and an unsupervised
+k-means clustering is performed. On the held-out test set, logistic regression
+attains the best weighted F1 score (0.607) and AUC (0.828), while the neural
+network reaches the highest accuracy (0.615); all models substantially outperform
+the 25\% random baseline. The results indicate that stress and depression scores
+are strong, largely linear predictors of anxiety severity.
+\end{abstract}
+
+\begin{IEEEkeywords}
+machine learning, classification, neural network, logistic regression, anxiety,
+mental health, k-means
+\end{IEEEkeywords}
+
+\section{Introduction}
+University students routinely face academic pressure, and mental-health
+difficulties such as anxiety, stress and depression are widespread in this
+population yet seldom measured. Early identification of a student's likely
+severity level can help direct counselling and support services to those who need
+them. The aim of this work is to build and compare machine-learning models that
+predict a student's anxiety severity label from survey responses and
+demographics, and additionally to discover natural student groupings through
+unsupervised clustering. The motivation is a dataset of 1{,}977 students' responses
+to three standard clinical instruments --- GAD-7 (anxiety), PSS-10 (stress) and
+PHQ-9 (depression) --- together with demographic attributes. We choose the
+four-level \emph{Anxiety Label} as the discrete target; the predictors are the five
+demographic features plus the stress and depression total scores. The anxiety
+question items themselves are deliberately excluded, because the label is simply a
+threshold applied to their sum and would otherwise make the task deterministic.
+
+\section{Dataset Description}
+The dataset comprises 37 columns and 1{,}977 rows. The columns fall into three
+groups: five demographic features (Age, Gender, Academic Year, Current CGPA, and
+waiver/scholarship status); 27 question items (7 anxiety, 10 stress and 10
+depression, each scored 0--3); and six derived scores (each scale's total
+\emph{Value} and clinical \emph{Label}). The demographic columns are categorical
+(ordinal for Age, Year and CGPA; nominal for Gender and waiver), the question items
+are ordinal integers, and the \emph{Value} columns are continuous integers. The
+three \emph{Label} columns are categorical and serve as candidate targets.
+
+\section{Data Analysis}
+Exploratory analysis revealed six missing Gender values and five duplicated rows,
+which are handled in the pre-processing stage. The target is imbalanced: Severe
+(714) and Moderate (610) anxiety are the most frequent classes, followed by Mild
+(495) and Minimal (158). Stacked-bar summaries of each demographic feature against
+the target show that anxiety severity varies little across Age, Gender, Academic
+Year and CGPA, whereas the stress and depression totals are strongly and positively
+correlated with one another and with the anxiety total. This motivates the
+cross-construct design, in which the stress and depression scores are used as
+predictors.
+
+\section{Data Pre-processing}
+The six missing Gender values were imputed with the mode, and the five duplicate
+rows were removed, leaving 1{,}972 samples. The text target was encoded to integers
+ordered by severity. Two feature representations were produced: an ordinal encoding
+of the categorical features (used by the decision tree and categorical Naive Bayes,
+with the numeric scores kept as-is), and a scaled representation in which the
+categorical features were one-hot encoded and the two numeric scores were
+standardised to zero mean and unit variance (used by the neural network, logistic
+regression and k-means). The data were split into stratified training (1{,}577) and
+test (395) sets; the scaler was fitted on the training split only to avoid leakage.
+
+\section{Model Training}
+Following the project guideline, one neural network and three additional
+classifiers were trained, and the problem was also converted to an unsupervised
+task. The neural network is a multi-layer perceptron with two hidden layers of 64
+and 32 units and ReLU activations. The other models are a decision tree (maximum
+depth 6), categorical Naive Bayes, and multinomial logistic regression. The
+decision tree and Naive Bayes consume the ordinal representation, while the neural
+network and logistic regression use the scaled representation. For the unsupervised
+step, k-means with $k=4$ was applied to the scaled features after discarding the
+labels.
+
+\section{Model Evaluation}
+The models were compared on the held-out test set using accuracy, weighted
+precision, recall and F1, and one-vs-rest ROC-AUC. Table~\ref{tab:metrics}
+summarises the results. Logistic regression achieved the best weighted F1 (0.607)
+and AUC (0.828), while the neural network attained the highest accuracy (0.615);
+the four models are closely matched and all clearly exceed the 25\% baseline.
+Fig.~\ref{fig:cm} shows the confusion matrices and Fig.~\ref{fig:roc} the ROC
+curves. For the unsupervised step, k-means obtained a silhouette score of 0.12,
+and the cluster-vs-label cross-tabulation shows that clusters broadly track
+severity, although the classes overlap.
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\caption{Performance of the four classifiers on the held-out test set.}
+\label{tab:metrics}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Model & Accuracy & Precision & Recall & F1 & AUC \\
+\midrule
+Logistic Regression & 0.610 & 0.607 & 0.610 & 0.607 & 0.828 \\
+Neural Network (MLP) & 0.615 & 0.606 & 0.615 & 0.604 & 0.826 \\
+Categorical Naive Bayes & 0.600 & 0.598 & 0.600 & 0.598 & 0.822 \\
+Decision Tree & 0.598 & 0.599 & 0.598 & 0.594 & 0.807 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/confusion_matrices.png}
+\caption{Confusion matrices for the four classifiers.}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/roc_curves.png}
+\caption{One-vs-rest ROC curves for the four classifiers.}
+\label{fig:roc}
+\end{figure}
+
+\section{Conclusion}
+This project compared a neural network, decision tree, categorical Naive Bayes and
+logistic regression for predicting student anxiety severity, together with k-means
+clustering. Logistic regression was the best model by weighted F1 and AUC, with the
+neural network effectively tied, and the gap to the other models is small. The
+strong performance relative to chance is attributable to the stress and depression
+totals, which are strong and largely linear predictors of anxiety. The modest
+absolute accuracy (about 0.60 on four ordered classes) reflects genuine overlap
+between the constructs and the difficulty of separating adjacent severity levels.
+Future work could incorporate the raw question items, apply ordinal-aware models,
+or extend the study to the depression and stress targets.
+
+\begin{thebibliography}{4}
+\bibitem{spitzer2006}
+R.~L. Spitzer, K.~Kroenke, J.~B.~W. Williams, and B.~Lowe, ``A brief measure for
+assessing generalized anxiety disorder: the GAD-7,'' \emph{Arch. Intern. Med.},
+vol.~166, no.~10, pp.~1092--1097, 2006.
+
+\bibitem{cohen1983}
+S.~Cohen, T.~Kamarck, and R.~Mermelstein, ``A global measure of perceived stress,''
+\emph{J. Health Soc. Behav.}, vol.~24, no.~4, pp.~385--396, 1983.
+
+\bibitem{kroenke2001}
+K.~Kroenke, R.~L. Spitzer, and J.~B.~W. Williams, ``The PHQ-9: validity of a brief
+depression severity measure,'' \emph{J. Gen. Intern. Med.}, vol.~16, no.~9,
+pp.~606--613, 2001.
+
+\bibitem{pedregosa2011}
+F.~Pedregosa et al., ``Scikit-learn: machine learning in Python,'' \emph{J. Mach.
+Learn. Res.}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
+
