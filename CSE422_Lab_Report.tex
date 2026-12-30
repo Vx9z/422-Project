@@ -8,10 +8,8 @@
 
 \title{Predicting Student Anxiety Severity from Demographic and Psychological Survey Features}
 
-\author{\IEEEauthorblockN{Maroof Abid, 23301244\IEEEauthorrefmark{1} and Sidrat Ahsan, 24301127\IEEEauthorrefmark{2}}
-\IEEEauthorblockA{\IEEEauthorrefmark{1}Department of Computer Science and Engineering\\
-BRAC University, Dhaka, Bangladesh}
-\IEEEauthorblockA{\IEEEauthorrefmark{2}Department of Computer Science and Engineering\\
+\author{\IEEEauthorblockN{Maroof Abid (23301244) and Sidrat Ahsan (24301127)}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
 BRAC University, Dhaka, Bangladesh}}
 
 \maketitle
@@ -73,7 +71,9 @@ which are handled in the pre-processing stage. The target is imbalanced: Severe
 (495) and Minimal (158). Stacked-bar summaries of each demographic feature against
 the target show that anxiety severity varies little across Age, Gender, Academic
 Year and CGPA, whereas the stress and depression totals are strongly and positively
-correlated with one another and with the anxiety total. This motivates the
+correlated with one another and with the anxiety total (Pearson $r$ = 0.767 for
+anxiety--depression, 0.639 for anxiety--stress, and 0.582 for stress--depression).
+This motivates the
 cross-construct design, in which the stress and depression scores are used as
 predictors.
 
@@ -84,8 +84,8 @@ ordered by severity. Two feature representations were produced: an ordinal encod
 of the categorical features (used by the decision tree and categorical Naive Bayes,
 with the numeric scores kept as-is), and a scaled representation in which the
 categorical features were one-hot encoded and the two numeric scores were
-standardised to zero mean and unit variance (used by the neural network, logistic
-regression and k-means). The data were split into stratified training (1{,}577) and
+standardised to zero mean and unit variance (used by the neural network and
+logistic regression). The data were split into stratified training (1{,}577) and
 test (395) sets; the scaler was fitted on the training split only to avoid leakage.
 
 \section{Model Training}
@@ -106,8 +106,9 @@ The models were compared on the held-out test set using accuracy, weighted
 precision, recall and F1, macro F1, and one-vs-rest ROC-AUC.
 Table~\ref{tab:metrics} summarises the results. The decision tree achieved the
 best weighted F1 (0.618) and macro F1 (0.582), while logistic regression attained
-the highest AUC (0.828); the four models are closely matched and all clearly
-exceed the 25\% baseline. The macro F1 exposes the class imbalance: the rare
+the highest AUC (0.828); the four models are closely matched and all clearly exceed
+the 25\% random baseline and the 36.1\% majority-class baseline (Severe Anxiety,
+714/1{,}977). The macro F1 exposes the class imbalance: the rare
 Minimal Anxiety class (8\% of the data) drags every model's macro F1 below its
 weighted F1, most sharply for the neural network (0.518). Fig.~\ref{fig:cm} shows
 the confusion matrices and Fig.~\ref{fig:roc} the ROC curves. For the unsupervised
@@ -115,38 +116,39 @@ step, k-means on the standardised numeric scores obtained a silhouette score of
 0.36, and the cluster-vs-label cross-tabulation shows that clusters broadly track
 severity.
 
-\begin{table}[!t]
-\renewcommand{\arraystretch}{1.15}
+\begin{table}[t]
+\centering
 \caption{Performance of the four classifiers on the held-out test set (weighted
-averages; macro F1 is reported because weighted recall is identical to accuracy in
+averages; macro F1 is reported because weighted recall equals accuracy in
 single-label classification).}
 \label{tab:metrics}
-\centering
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{lcccccc}
 \toprule
-Model & Acc. & Prec. & Recall & F1$_{w}$ & F1$_{m}$ & AUC \\
+Model & Acc. & Prec. & Recall & $\text{F1}_w$ & $\text{F1}_m$ & AUC \\
 \midrule
 Decision Tree & 0.628 & 0.627 & 0.628 & 0.618 & 0.582 & 0.814 \\
 Logistic Regression & 0.610 & 0.607 & 0.610 & 0.607 & 0.547 & 0.828 \\
 Neural Network (MLP) & 0.615 & 0.606 & 0.615 & 0.604 & 0.518 & 0.826 \\
 Categorical Naive Bayes & 0.600 & 0.598 & 0.600 & 0.598 & 0.546 & 0.822 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-\begin{figure}[!t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/confusion_matrices.png}
+\includegraphics[width=\textwidth]{figures/confusion_matrices.png}
 \caption{Confusion matrices for the four classifiers.}
 \label{fig:cm}
-\end{figure}
+\end{figure*}
 
-\begin{figure}[!t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/roc_curves.png}
+\includegraphics[width=\textwidth]{figures/roc_curves.png}
 \caption{One-vs-rest ROC curves for the four classifiers.}
 \label{fig:roc}
-\end{figure}
+\end{figure*}
 
 \section{Conclusion}
 This project compared a neural network, decision tree, categorical Naive Bayes and

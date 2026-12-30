@@ -89,8 +89,8 @@ for name, (m, k) in models.items():
 
 os.makedirs("figures", exist_ok=True)
 
-fig, axes = plt.subplots(1, len(trained), figsize=(4 * len(trained), 4), squeeze=False)
-for ax, (name, (m, k)) in zip(axes[0], trained.items()):
+fig, axes = plt.subplots(2, 2, figsize=(10, 8), squeeze=False)
+for ax, (name, (m, k)) in zip(axes.ravel(), trained.items()):
     cm = confusion_matrix(y[test_idx], m.predict(X_te[k]))
     sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", ax=ax,
                 xticklabels=classes, yticklabels=classes)
@@ -102,8 +102,8 @@ fig.savefig("figures/confusion_matrices.png", dpi=150)
 plt.close(fig)
 
 y_bin = label_binarize(y[test_idx], classes=list(range(len(classes))))
-fig, axes = plt.subplots(1, len(trained), figsize=(5 * len(trained), 4.5), squeeze=False)
-for ax, (name, (m, k)) in zip(axes[0], trained.items()):
+fig, axes = plt.subplots(2, 2, figsize=(10, 8), squeeze=False)
+for ax, (name, (m, k)) in zip(axes.ravel(), trained.items()):
     proba = m.predict_proba(X_te[k])
     for i, cls in enumerate(classes):
         fpr, tpr, _ = roc_curve(y_bin[:, i], proba[:, i])

@@ -176,7 +176,7 @@ cells.append(nbf.v4.new_markdown_cell(r'''## 4. Dataset Pre-processing
 | A few missing `Gender` values | Imputed with the mode (most frequent category) |
 | 5 duplicate rows | Dropped |
 | Categorical features need encoding | Ordinal encoding for tree / Naive Bayes; one-hot for linear / NN models |
-| Features on different scales | Standardised (zero mean, unit variance) for NN / Logistic Regression / K-Means |
+| Features on different scales | Standardised for NN / Logistic Regression; K-Means uses the numeric scores only |
 | Text target | Encoded to integers ordered by severity |
 | Reliable evaluation | Stratified 80 / 20 train-test split |
 
@@ -263,8 +263,8 @@ clustering** with K-Means.
 - **Logistic Regression** — an interpretable linear baseline whose coefficients
   quantify each feature's influence.
 - **K-Means** — *required unsupervised step:* the target is dropped and students
-  are clustered on the scaled features; clusters are then cross-tabulated
-  against the true labels.
+  are clustered on the two standardised numeric scores (Stress Value and
+  Depression Value); clusters are then cross-tabulated against the true labels.
 '''))
 
 cells.append(nbf.v4.new_code_cell(r'''# ---- 5.1 Supervised models (Neural Network + 3 others) --------------
@@ -337,7 +337,7 @@ ctab
 cells.append(nbf.v4.new_markdown_cell(r'''## 6. Model Evaluation
 
 Models are compared on the held-out test set using **accuracy, precision,
-recall and F1-score (weighted)**, plus **ROC curves and AUC (one-vs-rest)**.
+recall, weighted and macro F1-score**, plus **ROC curves and AUC (one-vs-rest)**.
 Confusion matrices show per-class behaviour. The summary table is printed first,
 then confusion matrices and ROC curves are plotted.
 '''))
@@ -395,9 +395,9 @@ plt.show()
 
 cells.append(nbf.v4.new_markdown_cell(r'''## 7. Conclusion
 
-The summary table shows all four models clearly beat the 25% random baseline,
-reaching **~0.60–0.63 accuracy** and **~0.81–0.83 weighted AUC** on the held-out
-test set.
+The summary table shows all four models clearly beat the 25% random baseline and
+the 36.1% majority-class baseline (Severe Anxiety, 714/1,977), reaching
+**~0.60–0.63 accuracy** and **~0.81–0.83 weighted AUC** on the held-out test set.
 
 - **Best model:** **Decision Tree** (highest weighted F1 = 0.618 and macro F1 =
   0.582), thanks to the true ordinal encoding that restores the logical order of
