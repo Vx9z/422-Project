@@ -61,8 +61,8 @@ groups:
 
 - **Demographics (5):** Age, Gender, Academic Year, Current CGPA, Waiver /
   Scholarship.
-- **Question items (27):** 7 anxiety + 10 stress + 10 depression Likert items
-  (each scored 0–3).
+- **Question items (26):** 7 anxiety + 10 stress + 9 depression Likert items
+  (anxiety and depression scored 0–3, stress scored 0–4).
 - **Derived scores (6):** each scale's total *Value* and its clinical *Label*.
 
 Feature types: the demographic columns are categorical (ordinal for Age / Year /
@@ -174,7 +174,7 @@ cells.append(nbf.v4.new_markdown_cell(r'''## 4. Dataset Pre-processing
 | Problem | Solution |
 |---|---|
 | A few missing `Gender` values | Imputed with the mode (most frequent category) |
-| Possible duplicate rows | Dropped (none were found) |
+| 5 duplicate rows | Dropped |
 | Categorical features need encoding | Ordinal encoding for tree / Naive Bayes; one-hot for linear / NN models |
 | Features on different scales | Standardised (zero mean, unit variance) for NN / Logistic Regression / K-Means |
 | Text target | Encoded to integers ordered by severity |
@@ -184,13 +184,9 @@ Feature selection was not required: the feature set is small and every feature
 is informative; the scaled matrix has 23 columns (21 one-hot + 2 standardised).
 '''))
 
-cells.append(nbf.v4.new_code_cell(r'''# ---- 4.1 Cleaning ---------------------------------------------------
-df_clean = df.copy()
-df_clean = df_clean.drop_duplicates().reset_index(drop=True)
-for col in FEATURES:
-    if df_clean[col].isna().any():
-        df_clean[col] = df_clean[col].fillna(df_clean[col].mode().iloc[0])
-print("Rows after cleaning:", len(df_clean))
+cells.append(nbf.v4.new_code_cell(r'''# ---- 4.1 Cleaning (row-level only, BEFORE split) ---------------------
+df_clean = df.drop_duplicates().reset_index(drop=True)
+print("Rows after dropping duplicates:", len(df_clean))
 
 # ---- 4.2 Target encoding (ordered by severity) ----------------------
 severity_order = ["Minimal Anxiety", "Mild Anxiety", "Moderate Anxiety", "Severe Anxiety"]
@@ -198,32 +194,59 @@ label_map = {cls: i for i, cls in enumerate(severity_order)}
 classes = severity_order
 y = df_clean[TARGET].map(label_map).astype(int).to_numpy()
 
-# ---- 4.3 Feature encoding -------------------------------------------
-X = df_clean[FEATURES]
-
-# (a) ordinal encoding -> Decision Tree & Categorical Naive Bayes
-ord_enc = OrdinalEncoder().fit(X[CAT_FEATURES])
-X_cat = pd.DataFrame(
-    np.hstack([ord_enc.transform(X[CAT_FEATURES]), X[NUM_FEATURES].astype(int).to_numpy()]),
-    columns=CAT_FEATURES + NUM_FEATURES,
-).astype(int)
-
-# (b) one-hot encoding -> NN / Logistic Regression / K-Means
-cat_onehot = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit_transform(X[CAT_FEATURES])
-num_values = X[NUM_FEATURES].astype(float).to_numpy()
-
-# ---- 4.4 Stratified train / test split ------------------------------
+# ---- 4.3 Stratified train / test split FIRST (prevents leakage) ------
+X_raw = df_clean[FEATURES].copy()
 idx = np.arange(len(y))
 train_idx, test_idx = train_test_split(
     idx, test_size=0.2, stratify=y, random_state=RANDOM_STATE
 )
+X_train_raw = X_raw.iloc[train_idx].copy()
+X_test_raw = X_raw.iloc[test_idx].copy()
 
-# scale on TRAIN only to avoid test-set leakage ------------------------
-scaler = StandardScaler().fit(num_values[train_idx])
-X_scaled = np.hstack([cat_onehot, scaler.transform(num_values)])
+# ---- 4.4 Impute missing Gender with the TRAIN mode only --------------
+for col in FEATURES:
+    if X_train_raw[col].isna().any() or X_test_raw[col].isna().any():
+        train_mode = X_train_raw[col].mode().iloc[0]
+        X_train_raw[col] = X_train_raw[col].fillna(train_mode)
+        X_test_raw[col] = X_test_raw[col].fillna(train_mode)
 
-print("X_scaled shape:", X_scaled.shape, "| X_cat shape:", X_cat.shape)
-print("Train size:", len(train_idx), "| Test size:", len(test_idx))
+# ---- 4.5 True ordinal encoding (explicit logical order, fit on TRAIN)
+cat_categories = [
+    ["Below 18", "18-22", "23-26", "27-30", "Above 30"],
+    ["Female", "Male", "Prefer not to say"],
+    ["First Year or Equivalent", "Second Year or Equivalent",
+     "Third Year or Equivalent", "Fourth Year or Equivalent", "Other"],
+    ["Below 2.50", "2.50 - 2.99", "3.00 - 3.39", "3.40 - 3.79", "3.80 - 4.00", "Other"],
+    ["No", "Yes"],
+]
+ord_enc = OrdinalEncoder(categories=cat_categories).fit(X_train_raw[CAT_FEATURES])
+X_cat_train = pd.DataFrame(
+    np.hstack([ord_enc.transform(X_train_raw[CAT_FEATURES]),
+               X_train_raw[NUM_FEATURES].astype(int).to_numpy()]),
+    columns=FEATURES,
+).astype(int)
+X_cat_test = pd.DataFrame(
+    np.hstack([ord_enc.transform(X_test_raw[CAT_FEATURES]),
+               X_test_raw[NUM_FEATURES].astype(int).to_numpy()]),
+    columns=FEATURES,
+).astype(int)
+
+# ---- 4.6 One-hot + StandardScaler (both fit on TRAIN only) -----------
+ohe = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit(X_train_raw[CAT_FEATURES])
+scaler = StandardScaler().fit(X_train_raw[NUM_FEATURES].astype(float))
+
+num_train_scaled = scaler.transform(X_train_raw[NUM_FEATURES].astype(float))
+num_test_scaled = scaler.transform(X_test_raw[NUM_FEATURES].astype(float))
+
+X_scaled_train = np.hstack([ohe.transform(X_train_raw[CAT_FEATURES]), num_train_scaled])
+X_scaled_test = np.hstack([ohe.transform(X_test_raw[CAT_FEATURES]), num_test_scaled])
+
+# numeric scores alone (for k-means clustering) -------------------------
+X_num_train = num_train_scaled
+X_num_test = num_test_scaled
+
+print("X_scaled_train:", X_scaled_train.shape, "| X_cat_train:", X_cat_train.shape)
+print("Train:", len(train_idx), "| Test:", len(test_idx))
 '''))
 cells.append(nbf.v4.new_markdown_cell(r'''## 5. Model Training
 
@@ -245,6 +268,10 @@ clustering** with K-Means.
 '''))
 
 cells.append(nbf.v4.new_code_cell(r'''# ---- 5.1 Supervised models (Neural Network + 3 others) --------------
+# category counts for CategoricalNB: demographics (5,3,5,6,2) +
+# Stress Value (0..40 -> 41) + Depression Value (0..27 -> 28)
+min_cats = [len(c) for c in cat_categories] + [41, 28]
+
 models = {
     "Neural Network (MLP)": (
         MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=2000,
@@ -256,7 +283,7 @@ models = {
         "categorical",
     ),
     "Categorical NB": (
-        CategoricalNB(alpha=1.0),
+        CategoricalNB(alpha=1.0, min_categories=min_cats),
         "categorical",
     ),
     "Logistic Regression": (
@@ -265,35 +292,37 @@ models = {
     ),
 }
 
-def get_X(kind, index):
-    """Return the right feature representation for a model kind."""
-    return X_scaled[index] if kind == "scaled" else X_cat.iloc[index]
+X_tr = {"scaled": X_scaled_train, "categorical": X_cat_train}
+X_te = {"scaled": X_scaled_test, "categorical": X_cat_test}
 
 trained = {}
 for name, (model, kind) in models.items():
-    model.fit(get_X(kind, train_idx), y[train_idx])
+    model.fit(X_tr[kind], y[train_idx])
     trained[name] = (model, kind)
     print(f"Trained {name}")
 '''))
 
 cells.append(nbf.v4.new_code_cell(r'''# ---- 5.2 Unsupervised: K-Means clustering ----------------------------
+# Cluster on the standardized numeric scores only. The 21 one-hot
+# demographic columns would otherwise drown out these 2 numeric features
+# and drag the silhouette score down.
 k = len(classes)
-km = KMeans(n_clusters=k, n_init=10, random_state=RANDOM_STATE).fit(X_scaled[train_idx])
-cluster_labels = km.predict(X_scaled[test_idx])
+km = KMeans(n_clusters=k, n_init=10, random_state=RANDOM_STATE).fit(X_num_train)
+cluster_labels = km.predict(X_num_test)
 
 print(f"K-Means (k={k}) inertia: {km.inertia_:.2f}")
-print("Silhouette score (test):", round(silhouette_score(X_scaled[test_idx], cluster_labels), 4))
+print("Silhouette score (test):", round(silhouette_score(X_num_test, cluster_labels), 4))
 
-# elbow curve to justify the number of clusters
+# elbow curve on the numeric scores
 inertias, ks = [], list(range(1, 11))
 for kk in ks:
     inertias.append(KMeans(n_clusters=kk, n_init=10, random_state=RANDOM_STATE)
-                    .fit(X_scaled[train_idx]).inertia_)
+                    .fit(X_num_train).inertia_)
 plt.figure(figsize=(7, 4))
 plt.plot(ks, inertias, marker="o")
 plt.xlabel("Number of clusters (k)")
 plt.ylabel("Inertia")
-plt.title("K-Means elbow curve")
+plt.title("K-Means elbow curve (numeric scores)")
 plt.show()
 
 # cross-tabulate discovered clusters against the true labels
@@ -316,27 +345,28 @@ then confusion matrices and ROC curves are plotted.
 cells.append(nbf.v4.new_code_cell(r'''# ---- 6.1 Metrics summary ---------------------------------------------
 results = []
 for name, (model, kind) in trained.items():
-    Xte = get_X(kind, test_idx)
+    Xte = X_te[kind]
     pred = model.predict(Xte)
     proba = model.predict_proba(Xte)
     results.append({
         "model": name,
         "accuracy": accuracy_score(y[test_idx], pred),
-        "precision": precision_score(y[test_idx], pred, average="weighted", zero_division=0),
-        "recall": recall_score(y[test_idx], pred, average="weighted", zero_division=0),
-        "f1": f1_score(y[test_idx], pred, average="weighted", zero_division=0),
+        "precision_w": precision_score(y[test_idx], pred, average="weighted", zero_division=0),
+        "recall_w": recall_score(y[test_idx], pred, average="weighted", zero_division=0),
+        "f1_weighted": f1_score(y[test_idx], pred, average="weighted", zero_division=0),
+        "f1_macro": f1_score(y[test_idx], pred, average="macro", zero_division=0),
         "roc_auc": roc_auc_score(y[test_idx], proba, multi_class="ovr", average="weighted"),
     })
 
-summary = pd.DataFrame(results).set_index("model").sort_values("f1", ascending=False)
-print("Best model by F1:", summary.index[0])
+summary = pd.DataFrame(results).set_index("model").sort_values("f1_weighted", ascending=False)
+print("Best model by weighted F1:", summary.index[0])
 summary.round(4)
 '''))
 
 cells.append(nbf.v4.new_code_cell(r'''# ---- 6.2 Confusion matrices -------------------------------------------
 fig, axes = plt.subplots(1, len(trained), figsize=(4 * len(trained), 4), squeeze=False)
 for ax, (name, (model, kind)) in zip(axes[0], trained.items()):
-    cm = confusion_matrix(y[test_idx], model.predict(get_X(kind, test_idx)))
+    cm = confusion_matrix(y[test_idx], model.predict(X_te[kind]))
     sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", ax=ax,
                 xticklabels=classes, yticklabels=classes)
     ax.set_title(name, fontsize=10)
@@ -350,7 +380,7 @@ cells.append(nbf.v4.new_code_cell(r'''# ---- 6.3 ROC curves (one-vs-rest) ------
 y_bin = label_binarize(y[test_idx], classes=list(range(len(classes))))
 fig, axes = plt.subplots(1, len(trained), figsize=(5 * len(trained), 4.5), squeeze=False)
 for ax, (name, (model, kind)) in zip(axes[0], trained.items()):
-    proba = model.predict_proba(get_X(kind, test_idx))
+    proba = model.predict_proba(X_te[kind])
     for i, cls in enumerate(classes):
         fpr, tpr, _ = roc_curve(y_bin[:, i], proba[:, i])
         ax.plot(fpr, tpr, label=f"{cls} (AUC={auc(fpr, tpr):.2f})")
@@ -365,28 +395,29 @@ plt.show()
 
 cells.append(nbf.v4.new_markdown_cell(r'''## 7. Conclusion
 
-The summary table shows the models all clearly beat the 25% random baseline,
-reaching **~0.60 accuracy** and **~0.82 weighted AUC** on the held-out test set.
+The summary table shows all four models clearly beat the 25% random baseline,
+reaching **~0.60–0.63 accuracy** and **~0.81–0.83 weighted AUC** on the held-out
+test set.
 
-- **Best model:** **Logistic Regression** (highest weighted F1 = 0.607 and AUC
-  = 0.828), with the **Neural Network** essentially tied (highest accuracy =
-  0.615, AUC = 0.826).
-- **Probable reasons:** the features — Stress and Depression totals — are strong,
-  largely *linear* predictors of anxiety severity, which favours Logistic
-  Regression and the MLP. Categorical Naive Bayes and the Decision Tree lag
-  slightly because they treat the numeric score columns as discrete categories /
-  axis-aligned splits, which is less efficient than a linear model on
-  standardised continuous scores. The MLP adds no benefit over the linear model,
-  indicating the underlying relationship is mostly linear and the dataset is
-  small.
+- **Best model:** **Decision Tree** (highest weighted F1 = 0.618 and macro F1 =
+  0.582), thanks to the true ordinal encoding that restores the logical order of
+  Age, Academic Year and CGPA. **Logistic Regression** is essentially tied and has
+  the highest AUC (0.828).
+- **Macro F1 exposes the imbalance:** the rare *Minimal Anxiety* class (8% of the
+  data) drags every model's macro F1 below its weighted F1, most sharply for the
+  **Neural Network** (macro F1 = 0.518), which catches very few Minimal cases.
+- **Probable reasons:** the stress and depression totals are strong, largely
+  *linear* predictors of anxiety severity, which suits the Decision Tree (once its
+  ordinal splits are correct) and Logistic Regression. Categorical Naive Bayes
+  lags slightly because it treats the numeric totals as discrete buckets, and the
+  MLP adds no benefit over the linear models on this small dataset.
 - The modest absolute accuracy reflects genuine overlap between the constructs:
   anxiety, stress and depression correlate but are not identical, and adjacent
   severity classes (e.g. Mild vs Moderate) are inherently hard to separate.
 
-For the unsupervised step, K-Means (k = 4) reached a silhouette score of 0.12.
-The cluster-vs-label cross-tabulation shows clusters broadly track severity
-(e.g. one cluster is dominated by Severe Anxiety), confirming real structure,
-but the low silhouette reflects the overlapping nature of the classes.
+For the unsupervised step, K-Means (k = 4) on the standardised numeric scores
+reached a silhouette score of 0.36, and the cluster-vs-label cross-tabulation
+shows clusters broadly track severity.
 '''))
 
 nb = nbf.v4.new_notebook()
